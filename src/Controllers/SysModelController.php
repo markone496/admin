@@ -192,7 +192,7 @@ class SysModelController extends Controller
 
     public function indexView()
     {
-        return $this->view('lzadmin/model/index');
+        return $this->view('lzadmin::model.index');
     }
 
     /**
@@ -209,8 +209,12 @@ class SysModelController extends Controller
             'id',
             'title'
         ]);
-        if (!empty($order_by_type)) {
-            $query->orderBy($order_by_field, $order_by_type);
+        //排序字段与方向白名单，防止拼接任意列名
+        $allowedOrderFields = ['id', 'title'];
+        $allowedOrderTypes = ['asc', 'desc'];
+        $orderType = is_string($order_by_type) ? strtolower($order_by_type) : '';
+        if (!empty($order_by_field) && in_array($order_by_field, $allowedOrderFields, true) && in_array($orderType, $allowedOrderTypes, true)) {
+            $query->orderBy($order_by_field, $orderType);
         } else {
             $query->orderBy('id', 'DESC');
         }
@@ -228,7 +232,10 @@ class SysModelController extends Controller
      */
     public function create(Request $request)
     {
-        $title = $request->input('title');
+        $title = is_string($request->input('title')) ? trim($request->input('title')) : '';
+        if ($title === '') {
+            return $this->error('请填写模型名称');
+        }
         $model = new ModelModel();
         $model->title = $title;
         $model->table_config = [];
@@ -240,7 +247,7 @@ class SysModelController extends Controller
         $model->info_config = [];
         $model->choose_type = '';
         $result = $model->save();
-        if (!$result) {
+        if ($result === false) {
             return $this->error();
         }
         ModelService::refreshCache($model->id);
@@ -257,13 +264,21 @@ class SysModelController extends Controller
         $id = $request->input('id');
         $field = $request->input('field');
         $value = $request->input('value');
+        //字段白名单，避免任意字段赋值
+        if (!in_array($field, ['title'], true)) {
+            return $this->error('不允许修改该字段');
+        }
         $model = ModelModel::find($id);
         if (empty($model)) {
             return $this->error('模型不存在');
         }
+        $value = is_string($value) ? trim($value) : '';
+        if ($value === '') {
+            return $this->error('模型名称不能为空');
+        }
         $model->$field = $value;
         $result = $model->update();
-        if (!$result) {
+        if ($result === false) {
             return $this->error();
         }
         ModelService::refreshCache($id);
@@ -306,7 +321,11 @@ class SysModelController extends Controller
         $config = $this->getConfig();
         foreach ($config as $field => $item) {
             $temp = [];
-            foreach ($model->$field as $item1) {
+            $fieldValue = isset($model->$field) && is_array($model->$field) ? $model->$field : [];
+            foreach ($fieldValue as $item1) {
+                if (!is_array($item1)) {
+                    continue;
+                }
                 $arr = [];
                 foreach ($item['data'] as $f) {
                     $arr[$f['field']] = $item1[$f['field']] ?? '';
@@ -315,9 +334,8 @@ class SysModelController extends Controller
             }
             $models[$field] = $temp;
         }
-        $config = $this->getConfig();
         $mod = $model;
-        return $this->view('lzadmin/model/config', compact('config', 'models', 'mod'));
+        return $this->view('lzadmin::model.config', compact('config', 'models', 'mod'));
     }
 
     /**
@@ -332,20 +350,41 @@ class SysModelController extends Controller
         if (empty($model)) {
             return $this->error('模型不存在');
         }
-        $model->choose_type = $request->input('choose_type');
+        $choose_type = $request->input('choose_type');
+        $model->choose_type = in_array($choose_type, ['', 'checkbox', 'radio'], true) ? $choose_type : '';
         $config = $this->getConfig();
         foreach ($config as $field => $item) {
+            //只保留配置中定义的字段
+            $allowedFields = array_column($item['data'], 'field');
             $data = [];
             $values = (array)$request->input($field);
             foreach ($values as $key => $vals) {
+                if (!is_array($vals)) {
+                    continue;
+                }
                 foreach ($vals as $index => $val) {
                     $data[$index][$key] = $val ?? '';
                 }
             }
-            $model->$field = $data;
+            $rows = [];
+            foreach ($data as $row) {
+                $filtered = [];
+                $hasValue = false;
+                foreach ($allowedFields as $allowedField) {
+                    $filtered[$allowedField] = array_key_exists($allowedField, $row) ? $row[$allowedField] : '';
+                    if ($filtered[$allowedField] !== '' && $filtered[$allowedField] !== null) {
+                        $hasValue = true;
+                    }
+                }
+                //过滤整行为空的记录
+                if ($hasValue) {
+                    $rows[] = $filtered;
+                }
+            }
+            $model->$field = $rows;
         }
         $result = $model->update();
-        if (!$result) {
+        if ($result === false) {
             return $this->error();
         }
         ModelService::refreshCache($id);

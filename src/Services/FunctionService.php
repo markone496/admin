@@ -29,7 +29,13 @@ class FunctionService
             'menu_ids'
         ]);
         if (!empty($function_id)) {
-            $data = $query->where('id', $function_id)->first()->toArray();
+            $datum = $query->where('id', $function_id)->first();
+            if ($datum === null) {
+                //权限已不存在，清除残留缓存
+                RedisService::hdel($key, $function_id);
+                return true;
+            }
+            $data = $datum->toArray();
             //刷新菜单权限
             $menu_func_key = CacheKeyService::SYS_MENU_FUNCTION . $data['menu_id'];
             RedisService::hset($menu_func_key, $data['id'], $data);
@@ -38,9 +44,12 @@ class FunctionService
         } else {
             $data = $query->get()->toArray();
             RedisService::del($key);
-            $menu_func_keys = RedisService::keys(CacheKeyService::SYS_MENU_FUNCTION . '*');
-            foreach ($menu_func_keys as $menu_func) {
-                $menu_func_key = str_replace(env('REDIS_PREFIX'), '', $menu_func);
+            //使用 SCAN 分批清理旧的菜单权限缓存，避免 KEYS 阻塞 Redis
+            $menu_func_keys = RedisService::scanKeys(CacheKeyService::SYS_MENU_FUNCTION . '*');
+            foreach ($menu_func_keys as $menu_func_key) {
+                if (!is_string($menu_func_key) || $menu_func_key === '') {
+                    continue;
+                }
                 RedisService::del($menu_func_key);
             }
             foreach ($data as $datum) {
@@ -67,7 +76,10 @@ class FunctionService
             $function_ids = RedisService::hKeys($menu_func_key);
         }
         $key = CacheKeyService::SYS_FUNCTION;
-        foreach ($function_ids as $function_id) {
+        foreach ((array)$function_ids as $function_id) {
+            if ($function_id === null || $function_id === '') {
+                continue;
+            }
             RedisService::hdel($menu_func_key, $function_id);
             RedisService::hdel($key, $function_id);
         }
@@ -82,7 +94,13 @@ class FunctionService
     public static function getFunctionsByMenuId($menu_id)
     {
         $key = CacheKeyService::SYS_MENU_FUNCTION . $menu_id;
-        return (array)RedisService::hgetAll($key);
+        $data = RedisService::hgetAll($key);
+        if (!is_array($data) || empty($data)) {
+            return [];
+        }
+        return array_filter($data, function ($item) {
+            return is_array($item) && isset($item['id'], $item['title']);
+        });
     }
 
     /**
@@ -93,6 +111,14 @@ class FunctionService
     public static function getFunctionById($function_id)
     {
         $key = CacheKeyService::SYS_FUNCTION;
+        $function = RedisService::hget($key, $function_id);
+        if ($function !== null) {
+            return $function;
+        }
+        if ($function_id === null || $function_id === '') {
+            return null;
+        }
+        self::refreshCache($function_id);
         return RedisService::hget($key, $function_id);
     }
 }

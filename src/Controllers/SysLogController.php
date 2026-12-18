@@ -23,7 +23,7 @@ class SysLogController extends BaseModelController
             'title' => '系统日志',
             'choose_type' => '',
             'table_config' => [
-                ['table' => 'sys_log', 'primary_key' => 'created_at', 'join' => '', 'field_1' => '', 'field_2' => '', 'synch_io' => '']
+                ['table' => 'sys_log', 'primary_key' => 'id', 'join' => '', 'field_1' => '', 'field_2' => '', 'synch_io' => '']
             ],
             'cols_config' => [
                 ['table' => 'sys_log', 'field' => 'ip', 'alias' => '', 'title' => '访问IP', 'width' => '120', 'fixed' => '', 'align' => 'center', 'sort' => '', 'option' => '', 'show_type' => ''],

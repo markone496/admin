@@ -1,4 +1,4 @@
-@extends('lzadmin.layouts.app')
+@extends('lzadmin::layouts.app')
 @section('title', '模型')
 <style>
     #config {

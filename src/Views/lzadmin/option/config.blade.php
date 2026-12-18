@@ -1,4 +1,4 @@
-@extends('lzadmin.layouts.app')
+@extends('lzadmin::layouts.app')
 @section('title', '编辑页')
 @section('styles')
     <style>
@@ -54,7 +54,7 @@
                                 </tr>
                                 </thead>
                                 <tbody id="optionTbody">
-                                @foreach($option->option_config as $model)
+                                @foreach(($option->option_config ?? []) as $model)
                                     <tr>
                                         <td>
                                             <i class="layui-icon layui-icon-snowflake"></i>
@@ -64,14 +64,14 @@
                                                 @if(empty($data['option']))
                                                     <input type="text" class="layui-input"
                                                            name="option_config[{{$data['field']}}][]"
-                                                           value="{{$model[$data['field']]}}">
+                                                           value="{{$model[$data['field']] ?? ''}}">
                                                 @else
                                                     <select lay-search class="layui-select"
                                                             name="option_config[{{$data['field']}}][]">
                                                         <option value="">请选择</option>
                                                         @foreach($data['option'] as $option)
                                                             <option
-                                                                @if($model[$data['field']] == $option['value']) selected
+                                                                @if(($model[$data['field']] ?? '') == $option['value']) selected
                                                                 @endif value="{{$option['value']}}">{{$option['title']}}</option>
                                                         @endforeach
                                                     </select>

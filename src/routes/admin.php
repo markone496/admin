@@ -6,17 +6,18 @@ use lz\admin\Controllers as C;
 
 //获取后台配置
 $config = config('admin');
+$domain = trim((string)($config['domain'] ?? ''));
 
-//定义路由
-Route::domain($config['domain'])->group(function () {
+//定义路由（domain 留空时不限制域名，只按路径匹配）
+$registerRoutes = function () {
 
     //请求日志中间件
     Route::middleware(['web', 'option.log'])->group(function () {
 
         /**** 登录 ****/
-        Route::get('/login', [C\IndexController::class, 'loginView'])->name('login');//登陆页
+        Route::get('/login', [C\IndexController::class, 'loginView'])->name('lzadmin.login');//登陆页
         Route::post('/login', [C\IndexController::class, 'checkLogin']);//检查登录
-        Route::get('/loginOut', [C\IndexController::class, 'loginOut'])->name('loginOut');//退出登录
+        Route::post('/loginOut', [C\IndexController::class, 'loginOut'])->name('lzadmin.loginOut');//退出登录
 
         Route::middleware(['admin.login'])->group(function () {
             Route::get('/', [C\IndexController::class, 'indexView']);//框架页
@@ -49,7 +50,7 @@ Route::domain($config['domain'])->group(function () {
                 Route::post('/model/list', [C\SysModelController::class, 'getList']);//数据
                 Route::post('/model/create', [C\SysModelController::class, 'create']);//新增
                 Route::post('/model/update', [C\SysModelController::class, 'update']);//修改
-                Route::post('/model/delete', [C\SysModelController::class, 'delete']);//demo删除
+                Route::post('/model/delete', [C\SysModelController::class, 'delete']);//删除
                 Route::get('/model/config', [C\SysModelController::class, 'config']);//获取配置
                 Route::post('/model/updateConfig', [C\SysModelController::class, 'updateConfig']);//修改配置
                 /**** 选项 ****/
@@ -57,7 +58,7 @@ Route::domain($config['domain'])->group(function () {
                 Route::post('/option/list', [C\SysOptionController::class, 'getList']);//数据
                 Route::post('/option/create', [C\SysOptionController::class, 'create']);//新增
                 Route::post('/option/update', [C\SysOptionController::class, 'update']);//修改
-                Route::post('/option/delete', [C\SysOptionController::class, 'delete']);//demo删除
+                Route::post('/option/delete', [C\SysOptionController::class, 'delete']);//删除
                 Route::get('/option/config', [C\SysOptionController::class, 'config']);//获取配置
                 Route::post('/option/updateConfig', [C\SysOptionController::class, 'updateConfig']);//修改配置
 
@@ -109,12 +110,12 @@ Route::domain($config['domain'])->group(function () {
                 /**** 模型 ****/
                 Route::get('/model/{id}', [C\ModelController::class, 'indexView'])->where('id', '[0-9]+');
                 Route::post('/model/{id}/list', [C\ModelController::class, 'getList'])->where('id', '[0-9]+');
-                Route::get('/model/{id}/info', [C\ModelController::class, 'infoView']);
-                Route::get('/model/{id}/edit', [C\ModelController::class, 'editView']);
-                Route::post('/model/{id}/create', [C\ModelController::class, 'create']);
-                Route::post('/model/{id}/update', [C\ModelController::class, 'update']);
-                Route::post('/model/{id}/delete', [C\ModelController::class, 'delete']);
-                Route::post('/model/{id}/batchUpdate', [C\ModelController::class, 'batchUpdate']);
+                Route::get('/model/{id}/info', [C\ModelController::class, 'infoView'])->where('id', '[0-9]+');
+                Route::get('/model/{id}/edit', [C\ModelController::class, 'editView'])->where('id', '[0-9]+');
+                Route::post('/model/{id}/create', [C\ModelController::class, 'create'])->where('id', '[0-9]+');
+                Route::post('/model/{id}/update', [C\ModelController::class, 'update'])->where('id', '[0-9]+');
+                Route::post('/model/{id}/delete', [C\ModelController::class, 'delete'])->where('id', '[0-9]+');
+                Route::post('/model/{id}/batchUpdate', [C\ModelController::class, 'batchUpdate'])->where('id', '[0-9]+');
 
             });
 
@@ -122,5 +123,10 @@ Route::domain($config['domain'])->group(function () {
 
     });
 
-});
+};
 
+if ($domain === '') {
+    $registerRoutes();
+} else {
+    Route::domain($domain)->group($registerRoutes);
+}

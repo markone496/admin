@@ -14,16 +14,15 @@ var com = {
             layer.close(index);
             if (res.code === -1) {
                 layer.msg(res.msg, {icon: 2}, function () {
+                    //登录失效：跳转最外层窗口到登录页
                     var currentWindow = window;
-                    while (true) {
-                        var innerDoc = currentWindow.document;
-                        // 判断是否存在要修改的元素
-                        if ($(innerDoc).find('#loginOutBtn').length > 0) {
-                            innerDoc.location.href = '/loginOut';
+                    for (var i = 0; i < 10; i++) {
+                        if (!currentWindow.parent || currentWindow.parent === currentWindow) {
                             break;
                         }
                         currentWindow = currentWindow.parent;
                     }
+                    currentWindow.location.href = '/login';
                 });
                 return false;
             }
@@ -294,6 +293,65 @@ var com = {
         return [width, height];
     },
     /**
+     * 上传文件到 OSS（统一入口）
+     * @param file 文件对象
+     * @param success 成功回调(file_url, file_name)
+     * @param error 失败回调(msg)
+     */
+    uploadToOss: function (file, success, error) {
+        var ext = (file && file.name && file.name.indexOf('.') > -1) ? file.name.split('.').pop().toLowerCase() : '';
+        if (!/^[a-z0-9]+$/.test(ext)) {
+            layer.msg('不支持的文件类型', {icon: 2});
+            error && error('不支持的文件类型');
+            return;
+        }
+        com.post('/sys/upload/config', {ext: ext}, function (res) {
+            if (res.code !== 0) {
+                layer.msg(res.msg, {icon: 2});
+                error && error(res.msg);
+                return;
+            }
+            var data = res.data;
+            if (data.max_size && file.size > data.max_size) {
+                var msg = '文件大小不能超过' + (data.max_size / 1024 / 1024).toFixed(0) + 'MB';
+                layer.msg(msg, {icon: 2});
+                error && error(msg);
+                return;
+            }
+            var loadIndex = layer.load(4, {
+                content: "<div class='customer-loading-content'>上传中...</div>",
+                shade: [0.4, '#000']
+            });
+            //服务端返回的 filename 已包含目录、随机串和扩展名
+            var file_name = data.filename;
+            var file_url = String(data.cdn_host).replace(/\/+$/, '') + '/' + file_name;
+            var formData = new FormData();
+            formData.append('key', file_name);
+            formData.append('OSSAccessKeyId', data.accessKeyId);
+            formData.append('policy', data.policy);
+            formData.append('Signature', data.signature);
+            formData.append('success_action_status', 200);
+            formData.append('file', file);
+            $.ajax({
+                url: data.host,
+                type: 'POST',
+                data: formData,
+                cache: false,
+                contentType: false,
+                processData: false,
+                success: function () {
+                    layer.close(loadIndex);
+                    success && success(file_url, file_name);
+                },
+                error: function () {
+                    layer.close(loadIndex);
+                    layer.msg('上传失败', {icon: 2});
+                    error && error('上传失败');
+                }
+            });
+        });
+    },
+    /**
      * 上传图片
      * @param elem
      * @param callback
@@ -303,57 +361,14 @@ var com = {
         //拖拽上传
         upload.render({
             elem: elem
-            , url: '/upload/'
             , auto: false
             , choose: function (obj) {
                 var currentElem = this.item; // 获取当前点击的元素
-                com.post('/sys/upload/config', {}, function (res) {
-                    if (res.code === 0) {
-                        var loadIndex = layer.load(4, {
-                            content: "<div class='customer-loading-content'>上传中...</div>",
-                            shade: [0.4, '#000']
-                        });
-                        var data = res.data;
-                        //预读本地文件，如果是多文件，则会遍历。(不支持ie8/9)
-                        obj.preview(function (index, file, result) {
-                            var file_info = file.name.split('.');
-                            var file_name = data.filename + '.' + file_info[1];
-                            var file_url = data.cdn_host + '/' + file_name;
-                            //获取OSS认证信息
-                            var formData = new FormData();
-                            //七牛云
-                            // formData.append('key', file_name); //存储在oss的文件路径
-                            // formData.append('token', data.token); //签名
-                            // formData.append("file", file);
-
-                            //OSS配置
-                            formData.append('key', file_name);
-                            formData.append('OSSAccessKeyId', data.accessKeyId);
-                            formData.append("policy", data.policy);
-                            formData.append('Signature', data.signature);
-                            formData.append("success_action_status", 200);
-                            formData.append("file", file);
-                            $.ajax({
-                                url: data.host,
-                                type: 'POST',
-                                data: formData,
-                                cache: false,
-                                contentType: false,
-                                processData: false,
-                                success: function () {
-                                    callback && callback(file_url, currentElem);
-                                    layer.close(loadIndex);
-                                },
-                                error: function () {
-                                    layer.close(loadIndex);
-                                    layer.msg('上传失败', {icon: 2});
-                                }
-                            });
-                        });
-
-                    } else {
-                        layer.msg(res.msg, {icon: 2})
-                    }
+                //预读本地文件，如果是多文件，则会遍历。(不支持ie8/9)
+                obj.preview(function (index, file, result) {
+                    com.uploadToOss(file, function (file_url) {
+                        callback && callback(file_url, currentElem);
+                    });
                 });
             }
         });
@@ -369,59 +384,15 @@ var com = {
         //拖拽上传
         upload.render({
             elem: elem
-            , url: '/upload/'
             , accept: 'file' //普通文件
             , auto: false
             , choose: function (obj) {
                 var currentElem = this.item; // 获取当前点击的元素
-
-                com.post('/sys/upload/config', {}, function (res) {
-                    if (res.code === 0) {
-                        var loadIndex = layer.load(4, {
-                            content: "<div class='customer-loading-content'>上传中...</div>",
-                            shade: [0.4, '#000']
-                        });
-                        var data = res.data;
-                        //预读本地文件，如果是多文件，则会遍历。(不支持ie8/9)
-                        obj.preview(function (index, file, result) {
-                            var file_info = file.name.split('.');
-                            var file_name = data.filename + '.' + file_info[1];
-                            var file_url = data.cdn_host + '/' + file_name;
-                            //获取OSS认证信息
-                            var formData = new FormData();
-                            //七牛云
-                            // formData.append('key', file_name); //存储在oss的文件路径
-                            // formData.append('token', data.token); //签名
-                            // formData.append("file", file);
-
-                            //OSS配置
-                            formData.append('key', file_name);
-                            formData.append('OSSAccessKeyId', data.accessKeyId);
-                            formData.append("policy", data.policy);
-                            formData.append('Signature', data.signature);
-                            formData.append("success_action_status", 200);
-                            formData.append("file", file);
-                            $.ajax({
-                                url: data.host,
-                                type: 'POST',
-                                data: formData,
-                                cache: false,
-                                contentType: false,
-                                processData: false,
-                                success: function () {
-                                    callback && callback(file_url, currentElem);
-                                    layer.close(loadIndex);
-                                },
-                                error: function () {
-                                    layer.close(loadIndex);
-                                    layer.msg('上传失败', {icon: 2});
-                                }
-                            });
-                        });
-
-                    } else {
-                        layer.msg(res.msg, {icon: 2})
-                    }
+                //预读本地文件，如果是多文件，则会遍历。(不支持ie8/9)
+                obj.preview(function (index, file, result) {
+                    com.uploadToOss(file, function (file_url) {
+                        callback && callback(file_url, currentElem);
+                    });
                 });
             }
         });
@@ -438,44 +409,8 @@ var com = {
             MENU_CONF: {
                 uploadImage: {
                     async customUpload(file, insertFn) {
-                        com.post('/sys/upload/config', {}, function (res) {
-                            if (res.code === 0) {
-                                var data = res.data;
-                                var file_info = file.name.split('.');
-                                var file_name = data.filename + '.' + file_info[1];
-                                var file_url = data.cdn_host + '/' + file_name;
-                                //获取OSS认证信息
-                                var formData = new FormData();
-                                //七牛云配置
-                                // formData.append('key', file_name); //存储在oss的文件路径
-                                // formData.append('token', data.token); //签名
-                                // formData.append("file", file);
-
-                                //OSS配置
-                                formData.append('key', file_name);
-                                formData.append('OSSAccessKeyId', data.accessKeyId);
-                                formData.append("policy", data.policy);
-                                formData.append('Signature', data.signature);
-                                formData.append("success_action_status", 200);
-                                formData.append("file", file);
-                                $.ajax({
-                                    url: data.host,
-                                    type: 'POST',
-                                    data: formData,
-                                    cache: false,
-                                    contentType: false,
-                                    processData: false,
-                                    success: function () {
-                                        insertFn(file_url, file_url, file_url)
-                                    },
-                                    error: function () {
-                                        layer.msg('上传失败', {icon: 2});
-                                    }
-                                });
-
-                            } else {
-                                layer.msg(res.msg, {icon: 2})
-                            }
+                        com.uploadToOss(file, function (file_url) {
+                            insertFn(file_url, file_url, file_url);
                         });
                     }
                 },

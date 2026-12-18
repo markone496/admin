@@ -19,7 +19,10 @@ class Controller extends BaseController
      */
     public function view($view, $data = [])
     {
-        $view = '/' . $view;
+        // 视图命名空间形式（如 lzadmin::login.index）不能再前置斜杠，否则会破坏命名空间解析
+        if (strpos($view, '::') === false) {
+            $view = '/' . $view;
+        }
         return view($view, $data);
     }
 
@@ -38,7 +41,8 @@ class Controller extends BaseController
     public function layerPaginate($query)
     {
         /*** @var $query \Illuminate\Database\Query\Builder ** */
-        $limit = request('limit', 20);
+        //限制每页条数，避免传入超大 limit 拖垮数据库
+        $limit = max(1, min((int)request('limit', 20), 500));
         $result = $query->paginate($limit);
         $total = $result->total();
         $data = $result->items();

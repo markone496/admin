@@ -8,47 +8,59 @@ use lz\admin\Models\LogModel;
 
 class OptionLog
 {
+    /**
+     * 需要脱敏的参数名（小写比较）
+     */
+    protected $sensitiveKeys = [
+        'password',
+        'password_md5',
+        'old_password',
+        'query_password',
+        'new_password',
+        'confirm_password',
+        'token',
+        '_token',
+        'code',
+        'captcha',
+        'secret',
+    ];
 
     /**
-     * 获取客户端真实 IP（万能方法）
+     * 递归脱敏敏感字段
+     * @param array $params
+     * @return array
      */
-    protected function getClientIp(Request $request)
+    protected function desensitize(array $params)
     {
-        // 按优先级顺序尝试获取
-        $sources = [
-            'CF-Connecting-IP',      // Cloudflare
-            'HTTP_CF_CONNECTING_IP', // Cloudflare (备用)
-            'X-Forwarded-For',       // 标准代理转发
-            'X-Real-IP',             // Nginx 代理
-            'HTTP_X_FORWARDED_FOR',  // Apache 等
-            'HTTP_X_REAL_IP',        // Apache 等
-            'HTTP_CLIENT_IP',        // 客户端 IP
-            'REMOTE_ADDR',           // 最终保底
-        ];
-
-        foreach ($sources as $source) {
-            if (strpos($source, 'HTTP_') === 0) {
-                $ip = $request->server($source);
-            } else {
-                $ip = $request->header($source);
-            }
-
-            if ($ip) {
-                // 处理多个 IP 情况
-                if (strpos($ip, ',') !== false) {
-                    $ips = explode(',', $ip);
-                    $ip = trim($ips[0]);
-                }
-
-                // 验证 IP 有效性
-                if (filter_var($ip, FILTER_VALIDATE_IP)) {
-                    return $ip;
-                }
+        foreach ($params as $key => $value) {
+            $lower_key = strtolower((string)$key);
+            if (in_array($lower_key, $this->sensitiveKeys, true) || strpos($lower_key, 'password') !== false) {
+                $params[$key] = '***';
+            } elseif (is_array($value)) {
+                $params[$key] = $this->desensitize($value);
             }
         }
+        return $params;
+    }
 
-        // 如果使用 Laravel 内置方法
-        return $request->ip();
+    /**
+     * 递归裁剪超长字符串值，保证 json_encode 结果始终为合法 JSON
+     * @param mixed $value
+     * @param int $maxLen 单个字符串值允许的最大字符数
+     * @return mixed
+     */
+    protected function trimLongValues($value, $maxLen)
+    {
+        if (is_array($value)) {
+            foreach ($value as $key => $item) {
+                $value[$key] = $this->trimLongValues($item, $maxLen);
+            }
+            return $value;
+        }
+        if (is_string($value) && mb_strlen($value, 'UTF-8') > $maxLen) {
+            return mb_substr($value, 0, $maxLen, 'UTF-8') . '...[truncated]';
+        }
+        return $value;
     }
 
     /**
@@ -59,16 +71,39 @@ class OptionLog
      */
     public function handle(Request $request, Closure $next)
     {
-        $route = $request->path();
-        if (!in_array($route, ['sys/log', 'sys/log/list'])) {
-            $ip = $this->getClientIp($request);
-            $params = $request->all();
-            $model = new LogModel();
-            $model->user_id = $request->session()->get("user_id", 0);
-            $model->ip = $ip;
-            $model->route = $route;
-            $model->params = json_encode($params, true);
-            $model->save();
+        try {
+            $route = strtolower($request->path());
+            //只记录写操作，避免日志膨胀，且跳过日志自身的查询
+            if (!in_array($request->method(), ['GET', 'HEAD', 'OPTIONS'], true)
+                && !in_array($route, ['sys/log', 'sys/log/list'], true)) {
+                $params = $this->desensitize($request->all());
+                $params = $this->trimLongValues($params, 2000);
+                $json = json_encode($params, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                if ($json === false) {
+                    //含非 UTF-8 或无法序列化的内容时降级为空对象，避免写入非法 JSON
+                    $json = '{}';
+                }
+                //整体仍超长时按字段逐个丢弃超大值，保证输出仍是合法 JSON
+                if (strlen($json) > 10000) {
+                    $params = $this->trimLongValues($params, 200);
+                    $json = json_encode($params, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                    if ($json === false) {
+                        $json = '{}';
+                    }
+                }
+                if (strlen($json) > 10000) {
+                    $json = '{"_truncated":true}';
+                }
+                $model = new LogModel();
+                $model->user_id = (int)$request->session()->get("user_id", 0);
+                $model->ip = (string)$request->ip();
+                $model->route = mb_substr($route, 0, 100, 'UTF-8');
+                $model->params = $json;
+                $model->save();
+            }
+        } catch (\Throwable $e) {
+            //日志写入失败不能影响业务请求
+            report($e);
         }
         return $next($request);
     }

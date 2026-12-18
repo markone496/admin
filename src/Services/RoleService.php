@@ -28,8 +28,13 @@ class RoleService
         ]);
         if (!empty($id)) {
             $query->where('id', $id);
-            $data = $query->first()->toArray();
-            RedisService::hset($key, $id, $data);
+            $datum = $query->first();
+            if ($datum === null) {
+                //角色已不存在，清除残留缓存
+                RedisService::hdel($key, $id);
+                return true;
+            }
+            RedisService::hset($key, $id, $datum->toArray());
         } else {
             RedisService::del($key);
             $data = $query->get()->toArray();
@@ -47,9 +52,11 @@ class RoleService
      */
     public static function deleteCache($role_ids)
     {
-        foreach ($role_ids as $id) {
-            $key = CacheKeyService::SYS_ROLE;
-            RedisService::hdel($key, $id);
+        foreach ((array)$role_ids as $id) {
+            if ($id === null || $id === '') {
+                continue;
+            }
+            RedisService::hdel(CacheKeyService::SYS_ROLE, $id);
         }
         return true;
     }
@@ -62,6 +69,15 @@ class RoleService
     public static function getRoleById($role_id)
     {
         $key = CacheKeyService::SYS_ROLE;
+        $role = RedisService::hget($key, $role_id);
+        if ($role !== null) {
+            return $role;
+        }
+        //缓存未命中，回源刷新一次后重试
+        if ($role_id === null || $role_id === '') {
+            return null;
+        }
+        self::refreshCache($role_id);
         return RedisService::hget($key, $role_id);
     }
 
@@ -75,10 +91,13 @@ class RoleService
         $key = CacheKeyService::SYS_ROLE;
         $roles = RedisService::hgetAll($key);
         $data = [];
-        foreach ($roles as $role) {
+        foreach ((array)$roles as $role) {
+            if (!is_array($role)) {
+                continue;
+            }
             $data[] = [
-                'value' => (int)$role['id'],
-                'title' => $role['role_name']
+                'value' => (int)($role['id'] ?? 0),
+                'title' => $role['role_name'] ?? ''
             ];
         }
         return $data;

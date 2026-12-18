@@ -1,4 +1,4 @@
-@extends('lzadmin.layouts.app')
+@extends('lzadmin::layouts.app')
 @section('title', '编辑页')
 @section('styles')
     <style>
@@ -77,11 +77,13 @@
                                                 </div>
                                             @elseif($key == 'toolbar_config')
                                                 <div class="layui-text-em" style="padding: 4px 0;">
-                                                    内置4个方法：新增【create】、批量删除【delete】、导出【export】、批量设置【batchUpdate】
+                                                    内置4个方法：新增【create】、批量删除【delete】、导出【export】、批量设置【batchUpdate】；
+                                                    权限ID 留空表示不绑定权限（所有人可见），填写后需角色拥有该权限才显示该按钮
                                                 </div>
                                             @elseif($key == 'tool_config')
                                                 <div class="layui-text-em" style="padding: 4px 0;">
-                                                    内置3个方法：详情【info】、编辑【update】、删除【delete】
+                                                    内置3个方法：详情【info】、编辑【update】、删除【delete】；
+                                                    权限ID 留空表示不绑定权限（所有人可见），填写后需角色拥有该权限才显示该按钮
                                                 </div>
                                             @elseif($key == 'form_config' || $key == 'info_config' )
                                                 <div class="layui-input-inline">

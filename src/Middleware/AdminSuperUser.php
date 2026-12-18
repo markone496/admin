@@ -13,9 +13,9 @@ class AdminSuperUser
     public function handle(Request $request, Closure $next)
     {
         $method = $request->method();
-        if(!UserService::isSuperUser()){
+        if (!UserService::isSuperUser()) {
             if ($method === 'GET') {
-                return redirect('403');
+                return response()->view('lzadmin::errors.403', ['msg' => '无权操作'], 403);
             } else {
                 return new JsonResponse(['code' => 1, 'msg' => '无权操作'], 200);
             }

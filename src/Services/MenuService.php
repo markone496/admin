@@ -107,8 +107,15 @@ class MenuService
         ]);
         if (!empty($id)) {
             $query->where('id', $id);
-            $data = $query->first()->toArray();
-            RedisService::hset(CacheKeyService::SYS_MENU, $id, $data);
+            $datum = $query->first();
+            if ($datum === null) {
+                //菜单已不存在，清除残留缓存
+                RedisService::hdel(CacheKeyService::SYS_MENU, $id);
+                $data = [];
+            } else {
+                $data = $datum->toArray();
+                RedisService::hset(CacheKeyService::SYS_MENU, $id, $data);
+            }
         } else {
             $query->orderBy('id', 'ASC');
             $data = $query->get()->toArray();
@@ -117,14 +124,18 @@ class MenuService
                 RedisService::hset(CacheKeyService::SYS_MENU, $item['id'], $item);
             }
         }
-        //todo 更新可访问菜单缓存
+        //更新可访问菜单缓存（保留 id，便于按角色菜单 id 过滤）
         $access_menus = DB::table('sys_menu')
             ->where('is_hide', 0)
             ->whereNotNull('route')
+            ->where('route', '<>', '')
             ->select([
+                'id',
                 'route',
                 'title'
-            ])->get();
+            ])->get()->map(function ($item) {
+                return (array)$item;
+            })->all();
         RedisService::set(CacheKeyService::SYS_ACCESS_MENU, $access_menus);
         return $data;
     }
@@ -174,12 +185,13 @@ class MenuService
             $dev_menus = self::SYS_MENU;
             $menus = array_merge($dev_menus, $menus);
         } else {
-            $menu_ids = UserService::getLoginUserMenuIds();
+            $menu_ids = array_map('intval', (array)UserService::getLoginUserMenuIds());
             foreach ($data as &$datum) {
-                if (!in_array($datum['id'], $menu_ids)) {
+                if (!in_array((int)($datum['id'] ?? 0), $menu_ids, true)) {
                     $datum['is_hide'] = 1;
                 }
             }
+            unset($datum);
             $menus = customArrFormatTree($data, 0);
         }
         return $menus;
@@ -194,6 +206,7 @@ class MenuService
     {
         $data = self::getAll();
         $data = customArrFormatTree($data, 0);
+        $function_id = array_map('intval', (array)$function_id);
         $menu = [];
         foreach ($data as $item1) {
             //todo 第一层菜单
@@ -237,13 +250,17 @@ class MenuService
     private static function menuFunctionFormat(&$temp, $menu_id, $function_id)
     {
         $functions = FunctionService::getFunctionsByMenuId($menu_id);
+        $functions = array_filter($functions, 'is_array');
         ksort($functions);
         foreach ($functions as $function) {
+            if (!isset($function['id'], $function['title'])) {
+                continue;
+            }
             $temp['children'][] = [
                 'field' => 'function_id[]',
-                'id' => $function['id'],
+                'id' => (int)$function['id'],
                 'title' => $function['title'],
-                'checked' => in_array($function['id'], $function_id),
+                'checked' => in_array((int)$function['id'], $function_id, true),
             ];
         }
     }

@@ -1,5 +1,5 @@
-@extends('lzadmin.layouts.app')
-@section('title', 'demo页')
+@extends('lzadmin::layouts.app')
+@section('title', '数据列表')
 @section('styles')
 @endsection
 @section('content')
@@ -126,7 +126,7 @@
                             $(data).each(function (index, item) {
                                 ids[index] = item[primary_key];
                             });
-                            layer.confirm('确定删除所选数据么么？', function (index) {
+                            layer.confirm('确定删除所选数据么？', function (index) {
                                 com.post('{{$route}}delete', {primary_key: ids}, function (res) {
                                     if (res.code) {
                                         layer.msg(res.msg, {icon: 2})
@@ -184,7 +184,6 @@
                         }
                     },
                     tool: function (obj, self) {
-                        console.log(obj,$(self).attr('data-data'));
                         var eventData = $(self).attr('data-data');
                         if(eventData === undefined){
                             eventData = '[]';

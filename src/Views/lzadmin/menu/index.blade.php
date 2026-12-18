@@ -1,4 +1,4 @@
-@extends('lzadmin.layouts.app')
+@extends('lzadmin::layouts.app')
 @section('title', '菜单管理')
 @section('styles')
     <style>
@@ -12,7 +12,7 @@
             <div class="layui-col-md7">
                 <div class="layui-card">
                     <div class="layui-card-header">
-                        菜单列表：<span class="layui-badge">模型列表：/model/{模型ID}、按月查询列表: /subTable/{模型ID}</span>
+                        菜单列表：<span class="layui-badge">模型列表：/model/{模型ID}、按月查询列表: /model/{模型ID}?month=YYYY-MM</span>
                     </div>
                     <div class="layui-card-body">
                         <table class="layui-hide" id="menuTable" lay-filter="menuTable"></table>

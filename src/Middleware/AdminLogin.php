@@ -19,7 +19,7 @@ class AdminLogin
     {
         try {
             $user_id = $request->session()->get("user_id");
-            if (!is_numeric($user_id)) {
+            if ($user_id === null || $user_id === '' || !is_numeric($user_id)) {
                 throw new \Exception('登录过期');
             }
             if (!UserService::isSuperUser() && UserService::isDisable($user_id)) {
@@ -28,8 +28,11 @@ class AdminLogin
 
         } catch (\Exception $exception) {
             $method = $request->method();
+            //清理失效会话，避免带着旧 session 跳转
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
             if ($method === 'GET') {
-                return redirect('loginOut');
+                return redirect()->route('lzadmin.login');
             } else {
                 return new JsonResponse(['code' => -1, 'msg' => $exception->getMessage()], 200);
             }

@@ -59,10 +59,14 @@ class SysConfigDataController extends BaseModelController
      */
     public function editView(Request $request)
     {
-        $primary_key = $request->input('primary_key');
+        $primary_key = $request->input('primary_key', $request->input('id'));
         $model = ConfigModel::query()->where('id', $primary_key)->first();
-        $editForm = ModelService::getModelForm($model->model_id, $model->data);
-        return $this->view('lzadmin/config/index', compact('editForm', 'model'));
+        if (empty($model)) {
+            return $this->error('数据不存在');
+        }
+        $data = isset($model->data) && is_array($model->data) ? $model->data : [];
+        $editForm = ModelService::getModelForm($model->model_id, $data);
+        return $this->view('lzadmin::config.index', compact('editForm', 'model'));
     }
 
     /**
@@ -72,22 +76,44 @@ class SysConfigDataController extends BaseModelController
      */
     public function update(Request $request)
     {
-        $primary_key = $request->input('primary_key');
-        $data = [];
+        $primary_key = $request->input('primary_key', $request->input('id'));
+        if (!$this->isValidKey($primary_key)) {
+            return $this->error('主键不能为空');
+        }
         $config = ConfigModel::query()->where('id', $primary_key)->first();
+        if (empty($config)) {
+            return $this->error('数据不存在');
+        }
         $model = ModelService::getModelById($config->model_id);
-        foreach ($model['form_config'] as $item) {
-            $field = $item['field'];
+        if (empty($model) || !is_array($model)) {
+            return $this->error('模型不存在');
+        }
+        $data = [];
+        $formConfig = isset($model['form_config']) && is_array($model['form_config']) ? $model['form_config'] : [];
+        foreach ($formConfig as $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            //隐藏或只读字段不参与编辑提交
+            if (($item['ban_edit'] ?? '') == 1) {
+                continue;
+            }
+            $field = $item['field'] ?? '';
+            if ($field === '') {
+                continue;
+            }
             $value = $request->input($field, '');
+            $category = $item['category'] ?? '';
             if (!empty($item['required'])) {
-                if (!isset($value)) {
-                    return $this->error('【' . $item['title'] . '】参数必填');
+                if ($this->isEmptyRequired($item, $value)) {
+                    return $this->error('【' . ($item['title'] ?? $field) . '】参数必填');
                 }
             }
+            $value = $this->formatMultiValue($category, $value);
             $data[$field] = $value;
         }
         $result = ConfigModel::query()->where('id', $primary_key)->update(['data' => $data]);
-        if (!$result) {
+        if ($result === false) {
             return $this->error();
         }
         ConfigService::refreshCache($config->index_key);

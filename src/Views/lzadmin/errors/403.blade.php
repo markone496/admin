@@ -7,9 +7,9 @@
     <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
     <meta name="viewport"
           content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=0">
-    <link rel="stylesheet" href="{{customAsset('assets/layuiadmin/layui/css/layui.css')}}" media="all">
-    <link rel="stylesheet" href="{{customAsset('assets/layuiadmin/style/admin.css')}}" media="all">
-    <link rel="stylesheet" href="{{customAsset('assets/base/base.css')}}">
+    <link rel="stylesheet" href="{{customAsset('layuiadmin/layui/css/layui.css')}}" media="all">
+    <link rel="stylesheet" href="{{customAsset('layuiadmin/style/admin.css')}}" media="all">
+    <link rel="stylesheet" href="{{customAsset('base/base.css')}}">
 </head>
 <body>
 

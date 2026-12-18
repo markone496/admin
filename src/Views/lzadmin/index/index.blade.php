@@ -1,4 +1,4 @@
-@extends('lzadmin.layouts.app')
+@extends('lzadmin::layouts.app')
 @section('title', '管理后台')
 @section('styles')
 @endsection
@@ -24,7 +24,8 @@
                             <select lay-search="" lay-filter="menu_search">
                                 <option value="">搜索菜单</option>
                                 @foreach($access_menus as $item)
-                                    <option value="{{$item->route}}">{{$item->title}}</option>
+                                    @php $menuItem = is_array($item) ? $item : (array)$item; @endphp
+                                    <option value="{{$menuItem['route'] ?? ''}}">{{$menuItem['title'] ?? ''}}</option>
                                 @endforeach
                             </select>
                         </div>
@@ -32,19 +33,6 @@
                 </ul>
                 <ul class="layui-nav layui-layout-right" lay-filter="layadmin-layout-right">
 
-                    <li class="layui-nav-item" lay-unselect>
-                        <a lay-href="app/message/index.html" layadmin-event="message" lay-text="消息中心">
-                            <i class="layui-icon layui-icon-notice"></i>
-                            <!-- 如果有新消息，则显示小圆点 -->
-                            <span class="layui-badge-dot"></span>
-                        </a>
-                    </li>
-
-                    <li class="layui-nav-item layui-hide-xs" lay-unselect>
-                        <a href="javascript:;" layadmin-event="note">
-                            <i class="layui-icon layui-icon-note"></i>
-                        </a>
-                    </li>
                     <li class="layui-nav-item layui-hide-xs" lay-unselect>
                         <a href="javascript:;" layadmin-event="fullscreen">
                             <i class="layui-icon layui-icon-screen-full"></i>
@@ -58,7 +46,10 @@
                             <dd><a lay-href="/passwordView">修改密码</a></dd>
                             <hr>
                             <dd style="text-align: center;" id="loginOutBtn">
-                                <a href="/loginOut">退出登录</a>
+                                <form method="POST" action="{{ url('loginOut') }}" style="margin: 0;">
+                                    @csrf
+                                    <button type="submit" style="background: none; border: 0; padding: 0 19px; width: 100%; line-height: inherit; color: inherit; font-size: inherit; cursor: pointer;">退出登录</button>
+                                </form>
                             </dd>
                         </dl>
                     </li>
@@ -68,32 +59,32 @@
             <!-- 侧边菜单 -->
             <div class="layui-side layui-side-menu">
                 <div class="layui-side-scroll">
-                    <div class="layui-logo" lay-href="home/console.html">
+                    <div class="layui-logo">
                         <span>{{ config('admin')['name'] }}管理系统</span>
                     </div>
 
                     <ul class="layui-nav layui-nav-tree" lay-shrink="all" id="LAY-system-side-menu"
                         lay-filter="layadmin-system-side-menu">
                         @foreach($menus as $item)
-                            @continue($item['is_hide'])
+                            @continue(!empty($item['is_hide']))
                             <li class="layui-nav-item">
-                                <a href="javascript:;" @if(empty($item['children'])) lay-href="{{$item['route']}}"
-                                   @endif lay-tips="{{$item['title']}}">
-                                    <i class="{{$item['icon']}}"></i>
-                                    <cite>{{$item['title']}}</cite>
+                                <a href="javascript:;" @if(empty($item['children'])) lay-href="{{$item['route'] ?? ''}}"
+                                   @endif lay-tips="{{$item['title'] ?? ''}}">
+                                    <i class="{{$item['icon'] ?? ''}}"></i>
+                                    <cite>{{$item['title'] ?? ''}}</cite>
                                 </a>
-                                @foreach($item['children'] as $item1)
-                                    @continue($item1['is_hide'])
+                                @foreach(($item['children'] ?? []) as $item1)
+                                    @continue(!empty($item1['is_hide']))
                                     <dl class="layui-nav-child">
                                         <dd>
                                             @if(empty($item1['children']))
-                                                <a lay-href="{{$item1['route']}}"> {{$item1['title']}}</a>
+                                                <a lay-href="{{$item1['route'] ?? ''}}"> {{$item1['title'] ?? ''}}</a>
                                             @else
-                                                <a href="javascript:;"><i class="{{$item1['icon']}}"></i>{{$item1['title']}}</a>
+                                                <a href="javascript:;"><i class="{{$item1['icon'] ?? ''}}"></i>{{$item1['title'] ?? ''}}</a>
                                                 <dl class="layui-nav-child">
-                                                    @foreach($item1['children'] as $item2)
-                                                        @continue($item2['is_hide'])
-                                                        <dd><a lay-href="{{$item2['route']}}">{{$item2['title']}}</a>
+                                                    @foreach(($item1['children'] ?? []) as $item2)
+                                                        @continue(!empty($item2['is_hide']))
+                                                        <dd><a lay-href="{{$item2['route'] ?? ''}}">{{$item2['title'] ?? ''}}</a>
                                                         </dd>
                                                     @endforeach
                                                 </dl>
@@ -142,12 +133,12 @@
             <!-- 辅助元素，一般用于移动设备下遮罩 -->
             <div class="layadmin-body-shade" layadmin-event="shade"></div>
         </div>
-    </div><h1>Welcome to the Home Page</h1>
+    </div>
 @endsection
 @section('scripts')
     <script>
         layui.config({
-            base: '/assets/layuiadmin/' //静态资源所在路径
+            base: '{{ customAsset('layuiadmin/', false) }}' //静态资源所在路径
         }).extend({
             index: 'lib/index' //主入口模块
         }).use(['index', 'form', 'element'], function () {
@@ -155,13 +146,25 @@
             //菜单搜索
             form.on('select(menu_search)', function (data) {
                 var value = data.value; // 获得被选中的值
-                var title = this.innerHTML;
-                layui.element.tabAdd('layadmin-layout-tabs', {
-                    title: title,
-                    id: value,
+                var title = $(data.elem).find('option:selected').text().trim();
+                if (!value || value.charAt(0) !== '/' || value.indexOf('//') === 0 || /["'<>]/.test(value)) {
+                    return false;
+                }
+                var exists = false;
+                $('#LAY_app_tabsheader>li').each(function () {
+                    if ($(this).attr('lay-id') === value) {
+                        exists = true;
+                    }
                 });
+                if (!exists) {
+                    layui.element.tabAdd('layadmin-layout-tabs', {
+                        title: title,
+                        id: value,
+                    });
+                }
                 $('.layadmin-tabsbody-item').removeClass('layui-show');
-                $('.layui-body').append('<div class="layadmin-tabsbody-item layui-show"><iframe src="' + value + '" frameborder="0" class="layadmin-iframe"></iframe></div>');
+                var frame = $('<iframe frameborder="0" class="layadmin-iframe"></iframe>').attr('src', value);
+                $('.layui-body').append($('<div class="layadmin-tabsbody-item layui-show"></div>').append(frame));
                 // 成功加载后激活选项卡
                 layui.element.tabChange('layadmin-layout-tabs', value);
             });

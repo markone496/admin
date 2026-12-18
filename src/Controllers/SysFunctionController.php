@@ -13,7 +13,7 @@ class SysFunctionController extends Controller
 
     public function getList(Request $request)
     {
-        $menu_id = $request->input('menu_id');
+        $menu_id = (int)$request->input('menu_id');
         $query = FunctionModel::query();
         $query->where('menu_id', $menu_id);
         return $this->layerPaginate($query);
@@ -25,30 +25,35 @@ class SysFunctionController extends Controller
         $model = null;
         if (!empty($id)) {
             $model = FunctionModel::find($id);
-            $model->route = implode("\n", $model->route);
+            if (empty($model)) {
+                return $this->error('权限不存在');
+            }
+            $model->route = implode("\n", (array)($model->route ?? []));
         }
-        return $this->view('lzadmin/function/edit', compact('model'));
+        return $this->view('lzadmin::function.edit', compact('model'));
     }
 
     public function create(Request $request)
     {
         $menu_id = $request->input('menu_id');
-        $title = $request->input('title');
-        $route = $request->input('route');
-        $route = explode("\n", $route);
+        $title = is_string($request->input('title')) ? trim($request->input('title')) : '';
+        if ($title === '') {
+            return $this->error('请填写权限名称');
+        }
+        $route = $this->parseRoute($request->input('route'));
         $menuModel = MenuModel::find($menu_id);
         if (empty($menuModel)) {
             return $this->error('菜单已删除');
         }
-        $menu_ids = (array)$menuModel->parent_ids;
-        array_unshift($menu_ids, $menu_id);
+        $menu_ids = array_map('intval', (array)($menuModel->parent_ids ?? []));
+        array_unshift($menu_ids, (int)$menuModel->id);
         $model = new FunctionModel;
         $model->title = $title;
         $model->route = $route;
-        $model->menu_id = $menu_id;
-        $model->menu_ids = $menu_ids;
+        $model->menu_id = (int)$menuModel->id;
+        $model->menu_ids = array_values(array_unique($menu_ids));
         $result = $model->save();
-        if (!$result) {
+        if ($result === false) {
             return $this->error();
         }
         FunctionService::refreshCache($model->id);
@@ -58,9 +63,11 @@ class SysFunctionController extends Controller
     public function update(Request $request)
     {
         $id = $request->input('id');
-        $title = $request->input('title');
-        $route = $request->input('route');
-        $route = explode("\n", $route);
+        $title = is_string($request->input('title')) ? trim($request->input('title')) : '';
+        if ($title === '') {
+            return $this->error('请填写权限名称');
+        }
+        $route = $this->parseRoute($request->input('route'));
         $model = FunctionModel::find($id);
         if (empty($model)) {
             return $this->error('权限已删除');
@@ -68,7 +75,7 @@ class SysFunctionController extends Controller
         $model->title = $title;
         $model->route = $route;
         $result = $model->update();
-        if (!$result) {
+        if ($result === false) {
             return $this->error();
         }
         FunctionService::refreshCache($model->id);
@@ -77,14 +84,46 @@ class SysFunctionController extends Controller
 
     public function delete(Request $request)
     {
-        $menu_id = $request->input('menu_id');
+        $menu_id = (int)$request->input('menu_id');
         $ids = $request->input('ids');
-        $result = FunctionModel::query()->where('menu_id', $menu_id)->whereIn('id', $ids)->delete();
-        if (!$result) {
+        $ids = is_array($ids) ? $ids : explode(',', (string)$ids);
+        $idList = [];
+        foreach ($ids as $id) {
+            if (is_numeric($id) && (int)$id > 0) {
+                $idList[] = (int)$id;
+            }
+        }
+        $idList = array_values(array_unique($idList));
+        if ($menu_id <= 0 || empty($idList)) {
+            return $this->error('参数错误');
+        }
+        $result = FunctionModel::query()->where('menu_id', $menu_id)->whereIn('id', $idList)->delete();
+        if ($result === false) {
             return $this->error();
         }
-        FunctionService::deleteCache($menu_id, $ids);
+        FunctionService::deleteCache($menu_id, $idList);
         return $this->success();
+    }
+
+    /**
+     * 解析路由文本（按行拆分、去空白、过滤空行）
+     * @param mixed $route
+     * @return array
+     */
+    private function parseRoute($route)
+    {
+        if (!is_string($route)) {
+            return [];
+        }
+        $lines = explode("\n", str_replace(["\r\n", "\r"], "\n", $route));
+        $result = [];
+        foreach ($lines as $line) {
+            $line = trim($line);
+            if ($line !== '') {
+                $result[] = $line;
+            }
+        }
+        return array_values(array_unique($result));
     }
 
 }

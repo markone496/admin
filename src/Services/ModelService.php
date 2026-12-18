@@ -35,8 +35,13 @@ class ModelService
         ]);
         if (!empty($id)) {
             $query->where('id', $id);
-            $data = $query->first()->toArray();
-            RedisService::hset($key, $id, $data);
+            $datum = $query->first();
+            if ($datum === null) {
+                //模型已不存在，清除残留缓存
+                RedisService::hdel($key, $id);
+                return true;
+            }
+            RedisService::hset($key, $id, $datum->toArray());
         } else {
             RedisService::del($key);
             $data = $query->get()->toArray();
@@ -67,6 +72,18 @@ class ModelService
     public static function getModelById($id)
     {
         $key = CacheKeyService::SYS_MODEL;
+        $model = RedisService::hget($key, $id);
+        if ($model !== null) {
+            return $model;
+        }
+        if ($id === null || $id === '') {
+            return null;
+        }
+        //缓存未命中时回源（仅当模型存在时才刷新，避免为无效 ID 写入空缓存）
+        if (!ModelModel::query()->where('id', $id)->exists()) {
+            return null;
+        }
+        self::refreshCache($id);
         return RedisService::hget($key, $id);
     }
 
@@ -79,15 +96,24 @@ class ModelService
     public static function getModelForm($id, $data = [])
     {
         $model = self::getModelById($id);
-        if (empty($model)) {
+        if (empty($model) || !is_array($model)) {
             return [];
         }
+        $data = is_array($data) ? $data : [];
         $form = [];
-        foreach ($model['form_config'] as $item) {
-            if ($item['ban_edit'] == 1) {
+        $formConfig = isset($model['form_config']) && is_array($model['form_config']) ? $model['form_config'] : [];
+        foreach ($formConfig as $item) {
+            if (!is_array($item)) {
                 continue;
             }
-            $value = isset($data[$item['field']]) ? $data[$item['field']] : null;
+            if (($item['ban_edit'] ?? '') == 1) {
+                continue;
+            }
+            $field = $item['field'] ?? '';
+            if ($field === '') {
+                continue;
+            }
+            $value = isset($data[$field]) ? $data[$field] : null;
             $option = [];
             if (!empty($item['option'])) {
                 $option = StaticDataService::getData('model-form-option-' . $item['option'], function () use ($item) {
@@ -95,11 +121,23 @@ class ModelService
                 });
             }
             if (!empty($item['table'])) {
-                $field = $item['table'] . "[{$item['field']}]";
+                $inputName = $item['table'] . "[{$field}]";
             } else {
-                $field = $item['field'];
+                $inputName = $field;
             }
-            $form[] = FormService::formRender($item['category'], $item['title'], $field, true, $value, $item['required'], $item['type'], false, $option, $item['custom_class'], $item['ban_edit']);
+            $form[] = FormService::formRender(
+                $item['category'] ?? '',
+                $item['title'] ?? '',
+                $inputName,
+                true,
+                $value,
+                $item['required'] ?? '',
+                $item['type'] ?? '',
+                false,
+                $option,
+                $item['custom_class'] ?? '',
+                $item['ban_edit'] ?? ''
+            );
         }
         return $form;
     }

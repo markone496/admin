@@ -1,4 +1,4 @@
-@extends('lzadmin.layouts.app')
+@extends('lzadmin::layouts.app')
 @section('title', '编辑页')
 @section('styles')
     <style>
@@ -11,6 +11,7 @@
 @section('content')
     <form class="layui-form open-content">
         <input type="hidden" name="id" value="{{$model->id}}">
+        <input type="hidden" name="primary_key" value="{{$model->id}}">
         @foreach($editForm as $html)
             {!! $html !!}
         @endforeach

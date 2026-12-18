@@ -1,4 +1,4 @@
-@extends('lzadmin.layouts.index')
+@extends('lzadmin::layouts.index')
 
 @section('script')
     <script>

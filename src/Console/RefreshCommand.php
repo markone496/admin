@@ -28,11 +28,11 @@ class RefreshCommand extends Command
             UserService::refreshCache();
             ModelService::refreshCache();
             OptionService::refreshCache();
-            OptionService::refreshCache();
             ConfigService::tableRefreshCache();
             $this->info('刷新成功');
-        } catch (\Exception $e) {
-            $this->error('刷新失败： ' . $e->getMessage());
+        } catch (\Throwable $e) {
+            report($e);
+            $this->error('刷新失败：' . $e->getMessage());
         }
     }
 }

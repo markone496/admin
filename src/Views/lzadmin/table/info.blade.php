@@ -1,4 +1,4 @@
-@extends('lzadmin.layouts.app')
+@extends('lzadmin::layouts.app')
 @section('title', '编辑页')
 @section('styles')
     <style>
@@ -12,12 +12,12 @@
     <div class="layui-form open-content" style="padding: 10px">
         <div class="layui-tab layui-tab-brief">
             <ul class="layui-tab-title">
-                @foreach($data as $index=>$item)
-                    <li @if(!$index) class="layui-this" @endif>{{$item['table_name']}}</li>
+                @foreach(($data ?? []) as $index=>$item)
+                    <li @if(!$index) class="layui-this" @endif>{{$item['table_name'] ?? ''}}</li>
                 @endforeach
             </ul>
             <div class="layui-tab-content">
-                @foreach($data as $index=>$item)
+                @foreach(($data ?? []) as $index=>$item)
                     <div class="layui-tab-item  @if(!$index) layui-show @endif">
                         <table class="layui-table">
                             <colgroup>
@@ -32,12 +32,12 @@
                                 <th>备注</th>
                             </tr>
                             <tbody>
-                            @foreach($item['fields'] as $field)
-                                <?php $field['table_name'] = $item['table_name'];?>
+                            @foreach(($item['fields'] ?? []) as $field)
+                                <?php $field['table_name'] = $item['table_name'] ?? '';?>
                                 <tr>
                                     <td><input type="checkbox" name="table[]" value="{{json_encode($field)}}"></td>
-                                    <td>{{$field['column_name']}}</td>
-                                    <td>{{$field['column_comment']}}</td>
+                                    <td>{{$field['column_name'] ?? ''}}</td>
+                                    <td>{{$field['column_comment'] ?? ''}}</td>
                                 </tr>
                             @endforeach
                             </tbody>

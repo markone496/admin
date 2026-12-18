@@ -12,6 +12,16 @@ class FormService
     use ResTrait;
 
     /**
+     * HTML 属性/文本转义
+     * @param mixed $value
+     * @return string
+     */
+    private static function e($value)
+    {
+        return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
+    }
+
+    /**
      * @param $category
      * @param $title
      * @param $field
@@ -66,6 +76,22 @@ class FormService
     }
 
     /**
+     * 生成表单标题（含必填星号）
+     * @param string $title
+     * @param bool $required
+     * @return string
+     */
+    private static function label($title, $required)
+    {
+        $temp = "<label class='layui-form-label'>";
+        if ($required) {
+            $temp .= "<span class='required_option'>*</span>";
+        }
+        $temp .= self::e($title) . '：</label>';
+        return $temp;
+    }
+
+    /**
      * 单行文本框
      * @param $title
      * @param $field
@@ -80,14 +106,10 @@ class FormService
     public static function input($title, $field, $is_block = false, $value = null, $required = false, $type = 'text', $custom_class = '', $ban_edit = '')
     {
         $temp = "<div class='layui-form-item'>";
-        $temp .= "<label class='layui-form-label'>";
-        if ($required) {
-            $temp .= "<span class='required_option'>*</span>";
-        }
-        $temp .= $title . '：</label>';
+        $temp .= self::label($title, $required);
         $class = ($is_block ? 'layui-input-block' : 'layui-input-inline');
-        $temp .= "<div class='{$class} {$custom_class}'>";
-        $temp .= "<input type='$type' name='$field' value='$value'";
+        $temp .= "<div class='" . $class . ' ' . self::e($custom_class) . "'>";
+        $temp .= "<input type='" . self::e($type) . "' name='" . self::e($field) . "' value='" . self::e($value) . "'";
         if ($required) {
             $temp .= " required lay-verify='required'";
         }
@@ -113,21 +135,17 @@ class FormService
     public static function textarea($title, $field, $is_block = false, $value = null, $required = false, $custom_class = '', $ban_edit = '')
     {
         $temp = "<div class='layui-form-item'>";
-        $temp .= "<label class='layui-form-label'>";
-        if ($required) {
-            $temp .= "<span class='required_option'>*</span>";
-        }
-        $temp .= $title . '：</label>';
+        $temp .= self::label($title, $required);
         $class = ($is_block ? 'layui-input-block' : 'layui-input-inline');
-        $temp .= "<div class='{$class} {$custom_class}'>";
-        $temp .= "<textarea name='$field' value='$value'";
+        $temp .= "<div class='" . $class . ' ' . self::e($custom_class) . "'>";
+        $temp .= "<textarea name='" . self::e($field) . "'";
         if ($required) {
             $temp .= " required lay-verify='required'";
         }
         if (!empty($ban_edit)) {
             $temp .= ' readonly';
         }
-        $temp .= " class='layui-textarea' autocomplete='off'>" . $value . "</textarea>";
+        $temp .= " class='layui-textarea' autocomplete='off'>" . self::e($value) . "</textarea>";
         $temp .= '</div></div>';
         return $temp;
     }
@@ -148,23 +166,27 @@ class FormService
     public static function select($title, $field, $options = [], $is_block = false, $value = null, $required = false, $custom_class = '', $ban_edit = '')
     {
         $temp = "<div class='layui-form-item'>";
-        $temp .= "<label class='layui-form-label'>";
+        $temp .= self::label($title, $required);
         $required_text = '';
         if ($required) {
             $required_text = "required lay-verify='required'";
-            $temp .= "<span class='required_option'>*</span>";
         }
-        $temp .= $title . '：</label>';
         $class = ($is_block ? 'layui-input-block' : 'layui-input-inline');
-        $temp .= "<div class='{$class} {$custom_class}'>";
+        $temp .= "<div class='" . $class . ' ' . self::e($custom_class) . "'>";
         if (!empty($ban_edit)) {
-            $temp .= "<select disabled name='$field' {$required_text}>";
+            $temp .= "<select disabled name='" . self::e($field) . "' {$required_text}>";
         } else {
-            $temp .= "<select name='$field' {$required_text}>";
+            $temp .= "<select name='" . self::e($field) . "' {$required_text}>";
         }
         $temp .= "<option value=''>请选择</option>";
-        foreach ($options as $option) {
-            $temp .= "<option value='{$option['value']}' " . (($option['value'] !== '' && $option['value'] == $value) ? 'selected' : '') . ">{$option['title']}</option>";
+        foreach ((array)$options as $option) {
+            if (!is_array($option)) {
+                continue;
+            }
+            $optionValue = $option['value'] ?? '';
+            $optionTitle = $option['title'] ?? '';
+            $selected = ($optionValue !== '' && (string)$optionValue === (string)$value) ? 'selected' : '';
+            $temp .= "<option value='" . self::e($optionValue) . "' " . $selected . ">" . self::e($optionTitle) . "</option>";
         }
         $temp .= '</select>';
         $temp .= '</div></div>';
@@ -186,19 +208,22 @@ class FormService
     public static function radio($title, $field, $options = [], $is_block = false, $value = null, $required = false, $custom_class = '', $ban_edit = '')
     {
         $temp = "<div class='layui-form-item'>";
-        $temp .= "<label class='layui-form-label'>";
+        $temp .= self::label($title, $required);
         $required_text = '';
         if ($required) {
             $required_text = "required lay-verify='required'";
-            $temp .= "<span class='required_option'>*</span>";
         }
-        $temp .= $title . '：</label>';
         $class = ($is_block ? 'layui-input-block' : 'layui-input-inline');
-        $temp .= "<div class='{$class} {$custom_class}'>";
-        foreach ($options as $option) {
-            $temp .= '<input type="radio" ' . (!empty($ban_edit) ? ' disabled ' : '') . $required_text . ' name="' . $field . '" value="' . $option['value'] . '" title="' . $option['title'] . '" ' . (($option['value'] !== '' && $option['value'] == $value) ? 'checked' : '') . '>';
+        $temp .= "<div class='" . $class . ' ' . self::e($custom_class) . "'>";
+        foreach ((array)$options as $option) {
+            if (!is_array($option)) {
+                continue;
+            }
+            $optionValue = $option['value'] ?? '';
+            $optionTitle = $option['title'] ?? '';
+            $checked = ($optionValue !== '' && (string)$optionValue === (string)$value) ? 'checked' : '';
+            $temp .= '<input type="radio" ' . (!empty($ban_edit) ? ' disabled ' : '') . $required_text . ' name="' . self::e($field) . '" value="' . self::e($optionValue) . '" title="' . self::e($optionTitle) . '" ' . $checked . '>';
         }
-        $temp .= '</select>';
         $temp .= '</div></div>';
         return $temp;
     }
@@ -217,27 +242,32 @@ class FormService
      */
     public static function checkbox($title, $field, $options = [], $is_block = false, $value = [], $required = false, $custom_class = '', $ban_edit = '')
     {
-        $value = (array)$value;
+        $value = is_array($value) ? $value : (array)$value;
+        $value = array_map('strval', $value);
         $temp = "<div class='layui-form-item'>";
-        $temp .= "<label class='layui-form-label'>";
+        $temp .= self::label($title, $required);
         $required_text = "";
         if ($required) {
             $required_text = "required lay-verify='required'";
-            $temp .= "<span class='required_option'>*</span>";
         }
-        $temp .= $title . '：</label>';
         $class = ($is_block ? 'layui-input-block' : 'layui-input-inline');
-        $temp .= "<div class='{$class} {$custom_class}'>";
+        $temp .= "<div class='" . $class . ' ' . self::e($custom_class) . "'>";
 
-        foreach ($options as $option) {
-            $temp .= '<input type="checkbox" ' . (!empty($ban_edit) ? ' disabled ' : '') . $required_text . ' name="' . $field . '[]" value="' . $option['value'] . '" title="' . $option['title'] . '" ' . (in_array($option['value'], $value) ? 'checked' : '') . '>';
+        foreach ((array)$options as $option) {
+            if (!is_array($option)) {
+                continue;
+            }
+            $optionValue = $option['value'] ?? '';
+            $optionTitle = $option['title'] ?? '';
+            $checked = in_array((string)$optionValue, $value, true) ? 'checked' : '';
+            $temp .= '<input type="checkbox" ' . (!empty($ban_edit) ? ' disabled ' : '') . $required_text . ' name="' . self::e($field) . '[]" value="' . self::e($optionValue) . '" title="' . self::e($optionTitle) . '" ' . $checked . '>';
         }
         $temp .= '</div></div>';
         return $temp;
     }
 
     /**
-     * 复选框
+     * 多选下拉
      * @param $title
      * @param $field
      * @param array $options
@@ -250,21 +280,19 @@ class FormService
      */
     public static function xmSelect($title, $field, $options = [], $is_block = false, $value = [], $required = false, $custom_class = '', $ban_edit = '')
     {
-        if(empty($value)){
+        if (empty($value)) {
             $value = [];
         }
         $temp = "<div class='layui-form-item'>";
-        $temp .= "<label class='layui-form-label'>";
+        $temp .= self::label($title, $required);
         $required_text = "";
         if ($required) {
             $required_text = "required lay-verify='required'";
-            $temp .= "<span class='required_option'>*</span>";
         }
-        $temp .= $title . '：</label>';
         $class = ($is_block ? 'layui-input-block' : 'layui-input-inline');
-        $options = json_encode(array_values($options));
-        $value = json_encode($value);
-        $temp .= "<div class='{$class} {$custom_class} xmSelectObj' data-data='{$options}'  data-value='{$value}' data-name='{$field}'>";
+        $optionsJson = json_encode(array_values((array)$options), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+        $valueJson = json_encode($value, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+        $temp .= "<div class='" . $class . ' ' . self::e($custom_class) . " xmSelectObj' data-data='" . self::e($optionsJson) . "'  data-value='" . self::e($valueJson) . "' data-name='" . self::e($field) . "' {$required_text}>";
         $temp .= '</div></div>';
         return $temp;
     }
@@ -286,21 +314,17 @@ class FormService
     public static function layDate($title, $field, $type = 'date', $range = false, $is_block = false, $value = null, $required = false, $custom_class = '', $ban_edit = '')
     {
         $temp = "<div class='layui-form-item'>";
-        $temp .= "<label class='layui-form-label'>";
-        if ($required) {
-            $temp .= "<span class='required_option'>*</span>";
-        }
-        $temp .= $title . '：</label>';
+        $temp .= self::label($title, $required);
         $class = ($is_block ? 'layui-input-block' : 'layui-input-inline');
-        $temp .= "<div class='{$class} {$custom_class}'>";
-        $temp .= "<input type='text' name='$field' value='$value'";
+        $temp .= "<div class='" . $class . ' ' . self::e($custom_class) . "'>";
+        $temp .= "<input type='text' name='" . self::e($field) . "' value='" . self::e($value) . "'";
         if ($required) {
             $temp .= " required lay-verify='required'";
         }
         if (!empty($ban_edit)) {
             $temp .= " readonly class='layui-input'>";
         } else {
-            $temp .= " class='layui-input customer-layDate-obj' autocomplete='off' data-type='$type'  data-range='$range'>";
+            $temp .= " class='layui-input customer-layDate-obj' autocomplete='off' data-type='" . self::e($type) . "'  data-range='" . self::e($range) . "'>";
         }
         $temp .= '</div></div>';
         return $temp;
@@ -320,15 +344,11 @@ class FormService
     public static function imageUpload($title, $field, $is_block = false, $value = null, $required = false, $custom_class = '', $ban_edit = '')
     {
         $temp = "<div class='layui-form-item'>";
-        $temp .= "<label class='layui-form-label'>";
-        if ($required) {
-            $temp .= "<span class='required_option'>*</span>";
-        }
-        $temp .= $title . '：</label>';
+        $temp .= self::label($title, $required);
         $class = ($is_block ? 'layui-input-block' : 'layui-input-inline');
-        $temp .= "<div class='{$class} {$custom_class}  image-show-box'>";
+        $temp .= "<div class='" . $class . ' ' . self::e($custom_class) . "  image-show-box'>";
         $temp .= '<div class="uploadImage">';
-        $temp .= "<input type='hidden' name='{$field}' value='{$value}'";
+        $temp .= "<input type='hidden' name='" . self::e($field) . "' value='" . self::e($value) . "'";
         if ($required) {
             $temp .= " required lay-verify='required'";
         }
@@ -343,7 +363,7 @@ class FormService
             $image_hide = 'style="display: none"';
         }
         $temp .= "<div class='image' {$image_hide}>";
-        $temp .= "<img src='{$value}'>";
+        $temp .= "<img src='" . self::e($value) . "'>";
         if (empty($ban_edit)) {
             $temp .= ' <div class="btn"><a class="layui-btn layui-btn-sm upload">更换</a><a class="layui-btn layui-btn-sm layui-btn-danger delete">删除</a></div>';
         }
@@ -365,25 +385,25 @@ class FormService
     public static function imageUploadMultiple($title, $field, $is_block = false, $value = [], $required = false, $custom_class = '', $ban_edit = '')
     {
         if (is_string($value)) {
-            $value = [];
+            $value = json_decode($value, true);
+            if (!is_array($value)) {
+                $value = [];
+            }
         }
+        $value = is_array($value) ? $value : [];
         $temp = "<div class='layui-form-item'>";
-        $temp .= "<label class='layui-form-label'>";
-        if ($required) {
-            $temp .= "<span class='required_option'>*</span>";
-        }
-        $temp .= $title . '：</label>';
+        $temp .= self::label($title, $required);
         $class = ($is_block ? 'layui-input-block' : 'layui-input-inline');
-        $temp .= "<div class='{$class} {$custom_class} image-show-box'>";
+        $temp .= "<div class='" . $class . ' ' . self::e($custom_class) . " image-show-box'>";
         if (empty($ban_edit)) {
-            $temp .= '<a class="layui-btn uploadImageMultipleBtn" data-field="' . $field . '[]">选择图片</a>';
+            $temp .= '<a class="layui-btn uploadImageMultipleBtn" data-field="' . self::e($field) . '[]">选择图片</a>';
         }
         $temp .= '<div class="uploadImageMultiple">';
         foreach ($value as $val) {
             $temp .= '<div class="uploadImage">';
-            $temp .= "<input type='hidden' name='{$field}[]' value='{$val}'>";
+            $temp .= "<input type='hidden' name='" . self::e($field) . "[]' value='" . self::e($val) . "'>";
             $temp .= "<div class='image'>";
-            $temp .= "<img src='{$val}'>";
+            $temp .= "<img src='" . self::e($val) . "'>";
             if (empty($ban_edit)) {
                 $temp .= ' <div class="btn"><a class="layui-btn layui-btn-sm upload">更换</a><a class="layui-btn layui-btn-sm layui-btn-danger delete"   data-status="true">删除</a></div>';
             }
@@ -407,15 +427,11 @@ class FormService
     public static function editor($title, $field, $is_block = false, $value = null, $required = false, $custom_class = '', $ban_edit = '')
     {
         $temp = "<div class='layui-form-item'>";
-        $temp .= "<label class='layui-form-label'>";
-        if ($required) {
-            $temp .= "<span class='required_option'>*</span>";
-        }
-        $temp .= $title . '：</label>';
+        $temp .= self::label($title, $required);
         $class = ($is_block ? 'layui-input-block' : 'layui-input-inline');
-        $temp .= "<div class='{$class} {$custom_class}'>";
-        $temp .= '<div class="editor—wrapper" data-edit="' . $ban_edit . '">';
-        $temp .= '<textarea class="layui-hide" name="' . $field . '">' . $value . '</textarea>';
+        $temp .= "<div class='" . $class . ' ' . self::e($custom_class) . "'>";
+        $temp .= '<div class="editor—wrapper" data-edit="' . self::e($ban_edit) . '">';
+        $temp .= '<textarea class="layui-hide" name="' . self::e($field) . '">' . self::e($value) . '</textarea>';
         $temp .= '<div class="toolbar-container"></div><div class="editor-container"></div>';
         $temp .= '</div></div></div>';
         return $temp;
@@ -435,15 +451,11 @@ class FormService
     public static function file($title, $field, $is_block = false, $value = null, $required = false, $custom_class = '', $ban_edit = '')
     {
         $temp = "<div class='layui-form-item'>";
-        $temp .= "<label class='layui-form-label'>";
-        if ($required) {
-            $temp .= "<span class='required_option'>*</span>";
-        }
-        $temp .= $title . '：</label>';
+        $temp .= self::label($title, $required);
         $class = ($is_block ? 'layui-input-block' : 'layui-input-inline');
-        $temp .= "<div class='{$class} {$custom_class} uploadFile'>";
+        $temp .= "<div class='" . $class . ' ' . self::e($custom_class) . " uploadFile'>";
         $temp .= '<a type="button" class="layui-btn upload"><i class="layui-icon"></i>上传文件</a>';
-        $temp .= "<input type='text' name='$field' style='width: calc(100% - 120px);float: right;' value='$value'";
+        $temp .= "<input type='text' name='" . self::e($field) . "' style='width: calc(100% - 120px);float: right;' value='" . self::e($value) . "'";
         if ($required) {
             $temp .= " required lay-verify='required'";
         }

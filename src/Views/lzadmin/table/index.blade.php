@@ -1,4 +1,4 @@
-@extends('lzadmin.layouts.app')
+@extends('lzadmin::layouts.app')
 @section('title', '编辑页')
 @section('styles')
     <style>
@@ -23,11 +23,11 @@
                 <th>备注</th>
             </tr>
             <tbody>
-            @foreach($data as $item)
+            @foreach(($data ?? []) as $item)
                 <tr>
-                    <td><input type="checkbox" name="table[]" value="{{$item['table_name']}}"></td>
-                    <td>{{$item['table_name']}}</td>
-                    <td>{{$item['table_comment']}}</td>
+                    <td><input type="checkbox" name="table[]" value="{{$item['table_name'] ?? ''}}"></td>
+                    <td>{{$item['table_name'] ?? ''}}</td>
+                    <td>{{$item['table_comment'] ?? ''}}</td>
                 </tr>
             @endforeach
             </tbody>

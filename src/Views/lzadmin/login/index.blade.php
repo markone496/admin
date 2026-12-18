@@ -1,7 +1,7 @@
-@extends('lzadmin.layouts.app')
+@extends('lzadmin::layouts.app')
 @section('title', '系统登录')
 @section('styles')
-    <link rel="stylesheet" href="{{customAsset('assets/layuiadmin/style/login.css')}}">
+    <link rel="stylesheet" href="{{customAsset('layuiadmin/style/login.css')}}">
     <style>
         #canvas {
             background: #FFF;
@@ -181,9 +181,10 @@
     <script>
         layui.use('form', function () {
             var form = layui.form;
+            var captchaSrc = "{{ captcha_src() }}";
             // 验证码刷新
             $('#captcha img').click(function () {
-                $(this).prop('src', '/captcha/default?' + new Date().getTime())
+                $(this).prop('src', captchaSrc + (captchaSrc.indexOf('?') > -1 ? '&' : '?') + new Date().getTime())
             });
             $(document).keydown(function (event) {
                 if (event.keyCode == 13) {
@@ -198,7 +199,7 @@
                     if (res.code) {
                         if (res.code === 2) {
                             $("input[name=code]").val("");
-                            $('#captcha img').prop('src', '/captcha/default?' + new Date().getTime());
+                            $('#captcha img').prop('src', captchaSrc + (captchaSrc.indexOf('?') > -1 ? '&' : '?') + new Date().getTime());
                         }
                         layer.msg(res.msg, {icon: 2})
                     } else {
